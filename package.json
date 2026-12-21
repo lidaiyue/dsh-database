@@ -1,6 +1,6 @@
 {
   "name": "@lidaiyue/dsh-database",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Database explorer for the DeepSeek Harness Web right column: PostgreSQL, MySQL, Oracle, and Redis, with workspace DB/ configuration, table grids, DB/*.sql file tabs, and import/export.",
   "type": "module",
   "engines": {
@@ -20,7 +20,8 @@
     "LICENSE"
   ],
   "publishConfig": {
-    "access": "public"
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
   },
   "dsh": {
     "bundle": {
