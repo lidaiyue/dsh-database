@@ -1,0 +1,6 @@
+# dsh-database bundle patch: mounts the database explorer into any DSH
+# profile that lists this package in `dsh.profile.bundles`
+# (or installs it via `dsh plugin add`).
+- insert:
+    - id: dsh-database
+      name: '@lidaiyue/dsh-database'

@@ -1,0 +1,71 @@
+# dsh-database
+
+DeepSeek Harness Web 右栏数据库浏览器，支持 PostgreSQL、MySQL、Oracle、Redis。
+
+![dsh-database 界面预览](./docs/preview.png)
+
+## 安装
+
+```sh
+dsh plugin --profile web add @lidaiyue/dsh-database
+```
+
+重启 `dsh web` 并刷新页面即可使用。
+
+## 快速初始化
+
+连接配置存放在当前工作区根目录的 `db/connection.json`（请自行加入 `.gitignore`）。
+
+### 方式一：AI 对话直接初始化（推荐，免扫描）
+
+把下面提示词发给 AI（替换连接信息），生成后在面板点「重新加载」即可：
+
+```text
+请不要扫描项目，直接按以下信息初始化当前工作区的 dsh-database 配置：
+1. 创建 db/connection.json（version: 1，权限 0600）：
+   - 名称：main，类型：postgres（可选 postgres / mysql / oracle / redis）
+   - 地址：127.0.0.1，端口：5432，库名：app，用户：app，密码：<密码>，ssl：false
+2. 若 db/ 下无 .sql 文件，创建 db/query.sql，首行写 `-- @connection: main`。
+3. 确保 .gitignore 已忽略 db/connection.json。
+```
+
+### 方式二：面板自动检测
+
+工作区无 `db/connection.json` 时，点击面板「检测数据库连接」自动扫描 `.env*`、`application*.yml/.properties`、`docker-compose.yml` 等配置，确认后写入文件。
+
+## 配置格式
+
+```json
+{
+  "version": 1,
+  "connections": [
+    {
+      "name": "main",
+      "type": "postgres",
+      "host": "127.0.0.1",
+      "port": 5432,
+      "user": "app",
+      "password": "secret",
+      "database": "app",
+      "ssl": false,
+      "sslAllowUntrusted": false,
+      "schemas": [],
+      "hideBuiltinDatabases": true
+    }
+  ]
+}
+```
+
+- `database`：SQL 为库名/服务名；Redis 为默认库号（如 `"0"`）。
+- `schemas`：可选，限制连接树显示的 schema，留空显示全部。
+- `instantClientEnv`：Oracle Thick 模式可选环境变量名，指向本机 Instant Client 目录。
+
+## 使用要点
+
+- **SQL 文件**：标签页直接读写工作区 `db/*.sql`，通过首行 `-- @connection: <name>` 绑定连接；`⌘Enter` 运行当前语句/选区，`⇧⌘Enter` 运行全部。
+- **Redis**：选中库后通过命令条执行命令，结果展示在底部面板。
+- **安全**：所有文件操作严格限制在当前工作区目录内，拒绝路径穿越与符号链接逃逸。
+
+## License
+
+[MIT](LICENSE)
