@@ -137,3 +137,40 @@ test("SQL file routes are confined to db/ and survive validation failures", asyn
   assert.equal(reply.status, 403);
   assert.equal(reply.body.error, "request-not-trusted");
 });
+
+test("settings route saves machine-local Oracle Instant Client path and rejects cross-site origins", async () => {
+  const prevHome = process.env.DSH_HOME;
+  const fakeHome = await mkdtemp(join(tmpdir(), "dsh-database-home-"));
+  const fakeIc = await mkdtemp(join(tmpdir(), "dsh-database-ic-"));
+  await writeFile(join(fakeIc, "libclntsh.dylib"), "");
+  process.env.DSH_HOME = fakeHome;
+  try {
+    const call = mount({ check: async () => ({ ok: true }) });
+    let reply = await call("/settings", {});
+    assert.equal(reply.status, 200);
+    assert.equal(reply.body.oracleInstantClient, "");
+
+    reply = await call("/settings/save", { oracleInstantClient: fakeIc });
+    assert.equal(reply.status, 200);
+    assert.equal(reply.body.ok, true);
+    assert.equal(reply.body.oracleInstantClient, fakeIc);
+    assert.equal(reply.body.effectiveDir, fakeIc);
+    assert.equal(reply.body.source, "user-settings");
+    assert.equal(reply.body.hasLib, true);
+    assert.equal(reply.body.restartRequired, false);
+
+    reply = await call("/settings/save", { oracleInstantClient: "/bad\0path" });
+    assert.equal(reply.status, 400);
+    assert.equal(reply.body.error, "bad-path");
+
+    reply = await call("/settings/save", { oracleInstantClient: "/tmp/evil" }, {
+      origin: "https://evil.example",
+      "sec-fetch-site": "cross-site",
+    });
+    assert.equal(reply.status, 403);
+    assert.equal(reply.body.error, "request-not-trusted");
+  } finally {
+    if (prevHome === undefined) delete process.env.DSH_HOME;
+    else process.env.DSH_HOME = prevHome;
+  }
+});

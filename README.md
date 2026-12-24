@@ -60,6 +60,19 @@ dsh plugin --profile web add @lidaiyue/dsh-database
 - `schemas`：可选，限制连接树显示的 schema，留空显示全部。
 - `instantClientEnv`：Oracle Thick 模式可选环境变量名，指向本机 Instant Client 目录。
 
+### Oracle 驱动与 Thick 模式（12.2 以下）
+
+为避免 `oracledb` 的安装脚本在 DSH profile 中触发 pnpm `ERR_PNPM_IGNORED_BUILDS`，`oracledb` 已声明为可选 `peerDependencies`。仅在连接 Oracle 时需自行安装 `oracledb`（若使用 pnpm 11，在 profile 的 `pnpm-workspace.yaml` 中允许 `allowBuilds: { oracledb: true }`）。
+
+插件按以下优先级自动解析本机 Instant Client 目录：
+
+1. 连接配置里的 `instantClientEnv`（先查进程环境变量，再查工作区 `.env*`）
+2. 本机全局设置 `~/.dsh/dsh-database.json` 的 `oracleInstantClient`（可在连接设置弹窗中填写，不写入项目 `db/connection.json`）
+3. 标准系统环境变量：`ORACLE_INSTANT_CLIENT`、`OCI_LIB_DIR`、`ORACLE_HOME`
+4. 常见本机安装目录自动探测（如 `/opt/oracle/instantclient*`、`/opt/homebrew/lib`、`/usr/local/lib`、`~/oracle/instantclient*` 等）
+
+修改后如当前进程已初始化过 Oracle 客户端，需重启 `dsh web` 一次生效。
+
 ## 使用要点
 
 - **SQL 文件**：标签页直接读写工作区 `db/*.sql`，通过首行 `-- @connection: <name>` 绑定连接；`⌘Enter` 运行当前语句/选区，`⇧⌘Enter` 运行全部。

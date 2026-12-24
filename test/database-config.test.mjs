@@ -12,6 +12,11 @@ import {
   mergeConnections,
   publicConnection,
   loadWorkspaceConnections,
+  readUserSettings,
+  saveUserSettings,
+  userSettingsPath,
+  detectOracleInstantClientDir,
+  resolveOracleInstantClient,
   listSqlFiles,
   writeSqlFileText,
   readSqlFileText,
@@ -306,4 +311,113 @@ test("sqlfile annotations use the workspace connection name", async () => {
   const rebound = bindSqlConnection("-- @connection: old\n-- @dsh-connection 1234\nselect 1;", "new");
   assert.equal(rebound, "-- @connection: new\nselect 1;");
   assert.equal(bindSqlConnection(rebound, ""), "select 1;");
+});
+
+test("user settings store oracleInstantClient privately with mode 0600 and expand ~", async () => {
+  const prevHome = process.env.DSH_HOME;
+  const fakeHome = await workspace();
+  process.env.DSH_HOME = fakeHome;
+  try {
+    assert.deepEqual(await readUserSettings(), { oracleInstantClient: "" });
+    const saved = await saveUserSettings({ oracleInstantClient: "~/oracle/instantclient_23_26" });
+    assert.ok(saved.oracleInstantClient.endsWith(join("oracle", "instantclient_23_26")));
+    assert.equal((await stat(userSettingsPath())).mode & 0o777, 0o600);
+    assert.deepEqual(await readUserSettings(), saved);
+    await assert.rejects(() => saveUserSettings({ oracleInstantClient: "/bad\0path" }), /bad-path/);
+    await assert.rejects(() => saveUserSettings({ oracleInstantClient: "/bad\npath" }), /bad-path/);
+    assert.deepEqual(await saveUserSettings({ oracleInstantClient: "" }), { oracleInstantClient: "" });
+  } finally {
+    if (prevHome === undefined) delete process.env.DSH_HOME;
+    else process.env.DSH_HOME = prevHome;
+  }
+});
+
+test("detectOracleInstantClientDir picks newest version containing native lib", async () => {
+  const root = await workspace();
+  const v19 = join(root, "instantclient_19_16");
+  const v23 = join(root, "instantclient_23_26");
+  const empty = join(root, "instantclient_25_0");
+  await mkdir(v19, { recursive: true });
+  await mkdir(v23, { recursive: true });
+  await mkdir(empty, { recursive: true });
+  await writeFile(join(v19, "libclntsh.dylib"), "");
+  await writeFile(join(v23, "libclntsh.dylib"), "");
+  const found = await detectOracleInstantClientDir({
+    platform: "darwin",
+    roots: { direct: [], scan: [root], nested: [] },
+  });
+  assert.equal(found, v23);
+  const none = await detectOracleInstantClientDir({
+    platform: "darwin",
+    roots: { direct: [empty], scan: [], nested: [] },
+  });
+  assert.equal(none, "");
+});
+
+test("resolveOracleInstantClient follows env-ref > user-settings > process-env > auto-detect", async () => {
+  const cwd = await workspace();
+  const scanRoot = await workspace();
+  const autoDir = join(scanRoot, "instantclient_23_26");
+  await mkdir(autoDir, { recursive: true });
+  await writeFile(join(autoDir, "libclntsh.dylib"), "");
+  const oracleHome = await workspace();
+  await mkdir(join(oracleHome, "lib"), { recursive: true });
+  await writeFile(join(oracleHome, "lib", "libclntsh.dylib"), "");
+
+  await writeFile(join(cwd, ".env"), "MY_IC=/from/env-ref\n");
+
+  const baseOpts = {
+    platform: "darwin",
+    roots: { direct: [], scan: [scanRoot], nested: [] },
+  };
+
+  // 1. env-ref wins over everything
+  assert.deepEqual(
+    await resolveOracleInstantClient(cwd, { instantClientEnv: "MY_IC" }, {
+      ...baseOpts,
+      settings: { oracleInstantClient: "/from/user-settings" },
+      env: { ORACLE_INSTANT_CLIENT: "/from/process-env" },
+    }),
+    { dir: "/from/env-ref", source: "env-ref" },
+  );
+
+  // 2. user-settings wins over process-env and auto-detect
+  assert.deepEqual(
+    await resolveOracleInstantClient(cwd, {}, {
+      ...baseOpts,
+      settings: { oracleInstantClient: "/from/user-settings" },
+      env: { ORACLE_INSTANT_CLIENT: "/from/process-env" },
+    }),
+    { dir: "/from/user-settings", source: "user-settings" },
+  );
+
+  // 3. ORACLE_INSTANT_CLIENT wins over OCI_LIB_DIR and ORACLE_HOME
+  assert.deepEqual(
+    await resolveOracleInstantClient(cwd, {}, {
+      ...baseOpts,
+      settings: { oracleInstantClient: "" },
+      env: { ORACLE_INSTANT_CLIENT: "/from/oic", OCI_LIB_DIR: "/from/oci", ORACLE_HOME: oracleHome },
+    }),
+    { dir: "/from/oic", source: "process-env" },
+  );
+
+  // 4. ORACLE_HOME/lib is discovered when libclntsh.dylib lives under lib/
+  assert.deepEqual(
+    await resolveOracleInstantClient(cwd, {}, {
+      ...baseOpts,
+      settings: { oracleInstantClient: "" },
+      env: { ORACLE_HOME: oracleHome },
+    }),
+    { dir: join(oracleHome, "lib"), source: "process-env" },
+  );
+
+  // 5. auto-detect fallback when nothing else is configured
+  assert.deepEqual(
+    await resolveOracleInstantClient(cwd, {}, {
+      ...baseOpts,
+      settings: { oracleInstantClient: "" },
+      env: {},
+    }),
+    { dir: autoDir, source: "auto-detect" },
+  );
 });

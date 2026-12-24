@@ -1,6 +1,6 @@
 {
   "name": "@lidaiyue/dsh-database",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Database explorer for the DeepSeek Harness Web right column: PostgreSQL, MySQL, Oracle, and Redis, with workspace DB/ configuration, table grids, DB/*.sql file tabs, and import/export.",
   "type": "module",
   "engines": {
@@ -44,7 +44,8 @@
   "author": "lidaiyue",
   "peerDependencies": {
     "react": "^18.2.0 || ^19.3.1",
-    "react-dom": "^18.2.0 || ^19.3.1"
+    "react-dom": "^18.2.0 || ^19.3.1",
+    "oracledb": ">=6.0.0"
   },
   "peerDependenciesMeta": {
     "react": {
@@ -52,15 +53,15 @@
     },
     "react-dom": {
       "optional": true
+    },
+    "oracledb": {
+      "optional": true
     }
   },
   "dependencies": {
     "ioredis": "^5.8.2",
     "mysql2": "^3.15.3",
     "pg": "^8.16.3"
-  },
-  "optionalDependencies": {
-    "oracledb": "^6.9.0"
   },
   "repository": {
     "type": "git",
