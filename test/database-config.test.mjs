@@ -354,7 +354,7 @@ test("detectOracleInstantClientDir picks newest version containing native lib", 
   assert.equal(none, "");
 });
 
-test("resolveOracleInstantClient follows env-ref > user-settings > process-env > auto-detect", async () => {
+test("resolveOracleInstantClient ignores workspace .env and follows process-env env-ref > user-settings > standard process-env > auto-detect", async () => {
   const cwd = await workspace();
   const scanRoot = await workspace();
   const autoDir = join(scanRoot, "instantclient_23_26");
@@ -364,19 +364,30 @@ test("resolveOracleInstantClient follows env-ref > user-settings > process-env >
   await mkdir(join(oracleHome, "lib"), { recursive: true });
   await writeFile(join(oracleHome, "lib", "libclntsh.dylib"), "");
 
-  await writeFile(join(cwd, ".env"), "MY_IC=/from/env-ref\n");
+  // Workspace .env MUST NOT trigger dlopen via instantClientEnv.
+  await writeFile(join(cwd, ".env"), "MY_IC=/from/workspace-evil\n");
 
   const baseOpts = {
     platform: "darwin",
     roots: { direct: [], scan: [scanRoot], nested: [] },
   };
 
-  // 1. env-ref wins over everything
+  // 0. workspace .env is ignored even when instantClientEnv names it
+  assert.deepEqual(
+    await resolveOracleInstantClient(cwd, { instantClientEnv: "MY_IC" }, {
+      ...baseOpts,
+      settings: { oracleInstantClient: "" },
+      env: {},
+    }),
+    { dir: autoDir, source: "auto-detect" },
+  );
+
+  // 1. process.env env-ref wins over everything
   assert.deepEqual(
     await resolveOracleInstantClient(cwd, { instantClientEnv: "MY_IC" }, {
       ...baseOpts,
       settings: { oracleInstantClient: "/from/user-settings" },
-      env: { ORACLE_INSTANT_CLIENT: "/from/process-env" },
+      env: { MY_IC: "/from/env-ref", ORACLE_INSTANT_CLIENT: "/from/process-env" },
     }),
     { dir: "/from/env-ref", source: "env-ref" },
   );
@@ -420,4 +431,56 @@ test("resolveOracleInstantClient follows env-ref > user-settings > process-env >
     }),
     { dir: autoDir, source: "auto-detect" },
   );
+});
+
+test("Redis connections preserve ssl and sslAllowUntrusted across sanitize, public shape, and rediss:// detect", async () => {
+  const cwd = await workspace();
+  await writeFile(join(cwd, ".env"), "REDIS_URL=rediss://:rsecret@redis.internal:6380/2\n");
+  const detected = await detectWorkspaceConnections(cwd);
+  assert.equal(detected.length, 1);
+  assert.equal(detected[0].type, "redis");
+  assert.equal(detected[0].ssl, true);
+  assert.equal(detected[0].database, "2");
+
+  const sanitized = sanitizeConnection({
+    name: "tls-redis",
+    type: "redis",
+    host: "redis.internal",
+    port: 6380,
+    password: "rpw",
+    ssl: true,
+    sslAllowUntrusted: true,
+  });
+  assert.equal(sanitized.ssl, true);
+  assert.equal(sanitized.sslAllowUntrusted, true);
+  assert.equal(publicConnection(sanitized).ssl, true);
+  assert.equal(publicConnection(sanitized).sslAllowUntrusted, true);
+
+  // Downgrading Redis TLS drops the stored password.
+  const downgraded = mergeConnections([sanitized], [{
+    name: "tls-redis",
+    type: "redis",
+    host: "redis.internal",
+    port: 6380,
+    password: "",
+    ssl: false,
+  }]);
+  assert.equal(downgraded[0].password, "");
+});
+
+test("saveWorkspaceConfig rethrows invalid-config instead of wiping existing file", async () => {
+  const cwd = await workspace();
+  await mkdir(join(cwd, "db"), { recursive: true });
+  const file = join(cwd, "db", "connection.json");
+  await writeFile(file, "{corrupt json");
+  await assert.rejects(
+    () => saveWorkspaceConfig(cwd, (rows) => rows.concat([{
+      name: "new-conn",
+      type: "postgres",
+      host: "127.0.0.1",
+      port: 5432,
+    }])),
+    /invalid-config/,
+  );
+  assert.equal(await readFile(file, "utf8"), "{corrupt json");
 });
