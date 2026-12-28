@@ -1,6 +1,6 @@
 {
   "name": "@lidaiyue/dsh-database",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Database explorer for the DeepSeek Harness Web right column: PostgreSQL, MySQL, Oracle, and Redis, with workspace DB/ configuration, table grids, DB/*.sql file tabs, and import/export.",
   "type": "module",
   "engines": {
