@@ -280,7 +280,8 @@ test("settings route saves machine-local Oracle Instant Client path and rejects 
   const prevHome = process.env.DSH_HOME;
   const fakeHome = await mkdtemp(join(tmpdir(), "dsh-database-home-"));
   const fakeIc = await mkdtemp(join(tmpdir(), "dsh-database-ic-"));
-  await writeFile(join(fakeIc, "libclntsh.dylib"), "");
+  const icLibName = process.platform === "darwin" ? "libclntsh.dylib" : process.platform === "win32" ? "oci.dll" : "libclntsh.so";
+  await writeFile(join(fakeIc, icLibName), "");
   process.env.DSH_HOME = fakeHome;
   try {
     const call = mount({ check: async () => ({ ok: true }) });
