@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "数据库浏览器",
+    "description": "DSH 右栏数据库面板：支持 PostgreSQL、MySQL、Oracle 和 Redis，提供数据表网格与 SQL 脚本执行。"
+  }
+}

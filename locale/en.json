@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Database Explorer",
+    "description": "Database explorer for the DSH Web right column: PostgreSQL, MySQL, Oracle, and Redis with table grids and SQL file tabs."
+  }
+}
